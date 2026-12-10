@@ -134,6 +134,34 @@
             font-size: 1rem;
             color: #cfe0ff;
         }
+
+        .gate {
+            position: fixed;
+            inset: 0;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            font-size: 1.05rem;
+            color: #cfe0ff;
+            text-align: center;
+            padding: 20px;
+        }
+        .gate[hidden] { display: none; }
+        .gate button {
+            font: inherit;
+            font-weight: 700;
+            color: #10244a;
+            background: #fff;
+            border: 0;
+            border-radius: 12px;
+            padding: 12px 26px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+        .gate button[hidden] { display: none; }
     </style>
 </head>
 <body>
@@ -149,23 +177,18 @@
 
     <nav class="dock" id="dock" aria-label="פרויקטים"></nav>
 
+    <div class="gate" id="gate">
+        <div id="gateMsg">בודק חיבור…</div>
+        <button id="gateBtn" hidden>כניסה עם Google</button>
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script>
-        // כל פאה של היהלום = פרויקט. הקישורים לפי הכתובות שבהן כל פרויקט מתפרסם.
-        const FACETS = [
-            { id: 'timer',   ico: '🏡', label: 'אבן יהודה',        href: 'https://gavishori.github.io/Timer/',         color: 0x4f8cff },
-            { id: 'house',   ico: '📊', label: 'גביש - פיננסי',     href: 'https://gavishori.github.io/Manage_House/',  color: 0xffc247 },
-            { id: 'ziv',     ico: '🏢', label: 'אמא + זיו',         href: 'https://gavishori.github.io/ZIV/',           color: 0x35c2c9 },
-            { id: 'flymily', ico: '✈️', label: 'FLYMILY',           href: 'https://gavishori.github.io/flymily/',       color: 0xff5fa2 },
-            { id: 'lappid',  ico: '🚑', label: 'חפ"ק',              href: 'https://gavishori.github.io/Lappid_Rescue/', color: 0xff7a59 },
-            { id: 'gremson', ico: '🤝', label: 'GREMSON',           href: 'https://gavishori.github.io/GREMSON/',       color: 0x5ad19a },
-            { id: 'cameras', ico: '📹', label: 'מצלמות',            href: 'https://gavishori.github.io/Even/',          color: 0x7fd4ff },
-            { id: 'fairy',   ico: '🧾', label: 'Fairy',             href: 'https://fairy-36dc8.web.app/',               color: 0xc77dff },
-            { id: 'alarm',   ico: '🛡️', label: 'אזעקה',             href: 'https://gavishori.github.io/ALARM/',         color: 0xff4d4d },
-            { id: 'garmin',  ico: '🗺️', label: 'גרמין',             href: 'https://gavishori.github.io/Garmin/',        color: 0x22c55e },
-            { id: 'radio',   ico: '📻', label: 'רדיו',              href: 'https://gavishori.github.io/Radio/',         color: 0x9a6cff },
-            { id: 'quiz',    ico: '💞', label: 'שאלון זוגי',        href: 'https://gavishori.github.io/Quiz/',          color: 0xe0619e }
-        ];
+        // רשימת הפרויקטים לא נמצאת בקוד הדף: היא נטענת מ-Firestore (garmin-c59d7, hub/main)
+        // רק אחרי כניסה עם החשבון של gavishori@gmail.com, וחוקי ההרשאה שם מתירים קריאה רק לו.
+        let FACETS = [], dockLinks = [];
+        window.startHub = function (list) {
+        FACETS = list;
 
         // ---- כפתורי הפרויקטים (תמיד קיימים - גם נגישות וגם גיבוי בלי WebGL) ----
         const dock = document.getElementById('dock');
@@ -177,7 +200,7 @@
             dock.appendChild(r);
             return r;
         });
-        const dockLinks = FACETS.map((f, i) => {
+        dockLinks = FACETS.map((f, i) => {
             const a = document.createElement('a');
             a.href = f.href;
             a.target = '_blank';
@@ -193,6 +216,7 @@
         } else {
             initDiamond();
         }
+        };
 
         // מפת סביבה שנוצרת בקוד (פסי אור וצל) - היא שנותנת ליהלום את ההשתקפויות המנצנצות
         function makeEnvironment(renderer) {
@@ -415,6 +439,52 @@
             }
             frame();
         }
+    </script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut }
+            from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        const OWNER = "gavishori@gmail.com"; // must match firestore.rules in the Garmin repo (garmin-c59d7)
+        const app = initializeApp({
+            apiKey: "AIzaSyBHVjy83HBVJe_2gfR80fbPcJJ5i1rneW4",
+            authDomain: "garmin-c59d7.firebaseapp.com",
+            projectId: "garmin-c59d7",
+            appId: "1:184080003125:web:764efe72df93a3b502417c"
+        }, "hub");
+        const auth = getAuth(app), db = getFirestore(app);
+        const gate = document.getElementById('gate'), msg = document.getElementById('gateMsg'), btn = document.getElementById('gateBtn');
+        const show = (text, withBtn) => { gate.hidden = false; msg.textContent = text; btn.hidden = !withBtn; };
+        let started = false;
+
+        btn.addEventListener('click', async () => {
+            const provider = new GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            try { await signInWithPopup(auth, provider); }
+            catch (e) {
+                if (/popup-blocked|operation-not-supported|cancelled-popup/.test(e.code || '')) await signInWithRedirect(auth, provider);
+                else if (!/popup-closed/.test(e.code || '')) show('הכניסה נכשלה, נסה שוב.', true);
+            }
+        });
+
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) return show('', true);
+            if ((user.email || '').toLowerCase() !== OWNER) {
+                await signOut(auth);
+                return show('אין גישה לדף הזה.', true);
+            }
+            if (started) return;
+            show('טוען…', false);
+            try {
+                const snap = await getDoc(doc(db, 'hub', 'main'));
+                started = true;
+                gate.hidden = true;
+                window.startHub(snap.exists() ? snap.data().facets || [] : []);
+            } catch (e) {
+                show('לא ניתן לטעון את רשימת הפרויקטים.', true);
+            }
+        });
     </script>
 </body>
 </html>
